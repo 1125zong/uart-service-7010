@@ -299,7 +299,25 @@ void run_net_recv(void)
                     semGive(g_config_mutex);
                     continue;
                 }
-                int n = recv(fd, (char *)temp_buffer_net_rx, sizeof(temp_buffer_net_rx), MSG_DONTWAIT);
+
+                /* 环形队列预留一个空槽，有效容量为 buffer_mask。 */
+                ring_buffer_size_t free_space =
+                    channel->buffer_net.buffer_mask - ring_buffer_num_items(&channel->buffer_net);
+
+                if (free_space == 0)
+                {
+                    /* 队列已满，暂不读取 TCP，让串口继续发送并腾出空间。 */
+                    semGive(g_config_mutex);
+                    continue;
+                }
+
+                size_t recv_size = sizeof(temp_buffer_net_rx);
+                if (recv_size > free_space)
+                {
+                    recv_size = free_space;
+                }
+                int n = recv(fd, (char *)temp_buffer_net_rx, recv_size, MSG_DONTWAIT);
+
                 int receive_error = errno;
                 if (n > 0)
                 {
@@ -322,7 +340,22 @@ void run_net_recv(void)
                     //  打印接收到的网络数据
                     // LOG_DEBUG("netRecvData: %s\n", temp_buffer_net_rx);
 
+                    // ring_buffer_queue_arr(&channel->buffer_net, (char *)temp_buffer_net_rx, n);
+
+                    // ---------------------- 1130-Test-alive
+                    ring_buffer_size_t used = ring_buffer_num_items(&channel->buffer_net);
+                    ring_buffer_size_t available = channel->buffer_net.buffer_mask - used;
+
+                    if ((ring_buffer_size_t)n > available)
+                    {
+                        printf("[QUEUE OVERFLOW] Port=%d NetRx->UARTTx used=%u free=%u input=%u lost=%u\n", i + 1,
+                               (unsigned int)used, (unsigned int)available, (unsigned int)n,
+                               (unsigned int)((ring_buffer_size_t)n - available));
+                    }
+
                     ring_buffer_queue_arr(&channel->buffer_net, (char *)temp_buffer_net_rx, n);
+
+                    // -----------------------
                 }
                 semGive(g_config_mutex);
                 if (n == 0 ||
@@ -414,6 +447,44 @@ void run_net_send(void)
 
         if (!any_writable)
             continue;
+
+        /* 单数据客户端：发送成功多少，才从队列删除多少。 */
+        if (channel->data_net_info.num_clients == 1)
+        {
+            if (semTake(g_config_mutex, NO_WAIT) != OK)
+                continue;
+
+            int fd = channel->data_net_info.client_fds[0];
+            unsigned int bytes_to_send =
+                ring_buffer_peek_arr(&channel->buffer_uart, (char *)temp_buffer_net_tx, TX_NET_SIZE);
+
+            int sent = 0;
+            int send_error = 0;
+
+            if (bytes_to_send > 0)
+            {
+                sent = send(fd, (char *)temp_buffer_net_tx, bytes_to_send, MSG_NOSIGNAL | MSG_DONTWAIT);
+                if (sent > 0)
+                {
+                    ring_buffer_discard(&channel->buffer_uart, sent);
+                    channel->rx_net += sent;
+                }
+                else if (sent < 0)
+                {
+                    send_error = errno;
+                }
+            }
+
+            semGive(g_config_mutex);
+
+            if (sent < 0 && send_error != EWOULDBLOCK && send_error != EAGAIN && send_error != EINTR)
+            {
+                cleanup_data_connection(i, 0);
+            }
+
+            /* 单客户端处理完成，不再进入下面的广播逻辑。 */
+            continue;
+        }
 
         // 从环形缓冲区读取一小块数据
         unsigned int bytes_to_send =

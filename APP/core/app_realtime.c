@@ -198,7 +198,8 @@ static void handle_serial_tx_rx(void)
         int tx_ok = 0;
 
         {
-            int is_rs485 = channel->interface_type == INTERFACE_TYPE_RS485_2WIRE || channel->interface_type == INTERFACE_TYPE_RS485_4WIRE;
+            int is_rs485 = channel->interface_type == INTERFACE_TYPE_RS485_2WIRE ||
+                           channel->interface_type == INTERFACE_TYPE_RS485_4WIRE;
 
             /*
              * 有待发数据且 UART 可以接收下一批数据时，
@@ -231,7 +232,8 @@ static void handle_serial_tx_rx(void)
 
                     tx_direction_ready = channel->rs485_tx_active;
                 }
-                else if (channel->interface_type == INTERFACE_TYPE_RS232 || channel->interface_type == INTERFACE_TYPE_RS422)
+                else if (channel->interface_type == INTERFACE_TYPE_RS232 ||
+                         channel->interface_type == INTERFACE_TYPE_RS422)
                 {
                     tx_direction_ready = 1;
                 }
@@ -251,7 +253,8 @@ static void handle_serial_tx_rx(void)
              * 本轮未写入新数据、软件队列为空，
              * 且 UART FIFO/移位寄存器全部为空时，恢复 RX。
              */
-            if (is_rs485 && channel->rs485_tx_active && !tx_ok && ring_buffer_is_empty(&channel->buffer_net) && axi16550_Tx_IDLE(i))
+            if (is_rs485 && channel->rs485_tx_active && !tx_ok && ring_buffer_is_empty(&channel->buffer_net) &&
+                axi16550_Tx_IDLE(i))
             {
                 /* 两线、四线恢复 RX 都写 0x00 */
                 if (axi16550TypeSet(UART_MODE_RS485_RX, i))
@@ -278,12 +281,21 @@ static void handle_serial_tx_rx(void)
         /* --- RX: UART → buffer_uart --- */
         {
             uint32_t bytes_count = 0;
-            if (axi16550RecvBounded(i, temp_buffer, sizeof(temp_buffer), &bytes_count,
-                                    &channel->frame_error_count,
-                                    &channel->parity_error_count,
-                                    &channel->overrun_error_count,
-                                    &channel->break_count) == 0 &&
-                bytes_count > 0)
+            uint32_t frame_errors = 0;
+            uint32_t parity_errors = 0;
+            uint32_t overrun_errors = 0;
+            uint32_t break_events = 0;
+
+            int recv_result = axi16550RecvBounded(i, temp_buffer, sizeof(temp_buffer), &bytes_count, &frame_errors,
+                                                  &parity_errors, &overrun_errors, &break_events);
+
+            /* 将本轮检测到的错误累加到通道统计中。 */
+            channel->frame_error_count += frame_errors;
+            channel->parity_error_count += parity_errors;
+            channel->overrun_error_count += overrun_errors;
+            channel->break_count += break_events;
+
+            if (recv_result == 0 && bytes_count > 0)
             {
                 /*      临时添加      */
                 // printf("[UART%d RX] len=%u\n", i + 1, (unsigned int)bytes_count);
@@ -297,7 +309,22 @@ static void handle_serial_tx_rx(void)
                 semGive(g_stats_mutex);
                 if (channel->data_net_info.num_clients > 0)
                 {
+                    // ring_buffer_queue_arr(&channel->buffer_uart, (const char *)temp_buffer, bytes_count);
+
+                    // ---------------------- 1130-Test-alive
+                    ring_buffer_size_t used = ring_buffer_num_items(&channel->buffer_uart);
+                    ring_buffer_size_t free_space = channel->buffer_uart.buffer_mask - used;
+
+                    if (bytes_count > free_space)
+                    {
+                        printf("[QUEUE OVERFLOW] Port=%d UARTRx->NetTx used=%u free=%u input=%u lost=%u\n", i + 1,
+                               (unsigned int)used, (unsigned int)free_space, (unsigned int)bytes_count,
+                               (unsigned int)(bytes_count - free_space));
+                    }
+
                     ring_buffer_queue_arr(&channel->buffer_uart, (const char *)temp_buffer, bytes_count);
+
+                    // -----------------------
                 }
             }
         }
@@ -306,12 +333,9 @@ static void handle_serial_tx_rx(void)
          * 最后一个数据客户端断开后，继续排空已经进入 buffer_net 的数据。
          * 只有软件队列为空且 UART FIFO/移位寄存器均为空时，才关闭 UART。
          */
-        if (channel->uart_close_pending &&
-            channel->data_net_info.num_clients == 0 &&
-            channel->uart_reconfigure_waiters == 0 &&
-            ring_buffer_is_empty(&channel->buffer_net) &&
-            axi16550_Tx_IDLE(i) &&
-            !channel->rs485_tx_active)
+        if (channel->uart_close_pending && channel->data_net_info.num_clients == 0 &&
+            channel->uart_reconfigure_waiters == 0 && ring_buffer_is_empty(&channel->buffer_net) &&
+            axi16550_Tx_IDLE(i) && !channel->rs485_tx_active)
         {
             channel->uart_state = UART_STATE_CLOSED;
             channel->uart_close_pending = 0;
@@ -363,7 +387,8 @@ void channel_count_info_all(void)
 void channel_buffer_cnt(uint8_t channel_index)
 {
     // ChannelState* channel = &g_system_config.channels[channel_index];
-    // LOG_FATAL("[%d]:buffer_uart  = %d, buffer_net  = %d", channel_index, ring_buffer_num(&channel->buffer_uart), ring_buffer_num(&channel->buffer_net));
+    // LOG_FATAL("[%d]:buffer_uart  = %d, buffer_net  = %d", channel_index, ring_buffer_num(&channel->buffer_uart),
+    // ring_buffer_num(&channel->buffer_net));
 
     LOG_FATAL("[%d]\n", channel_index);
 }
@@ -457,19 +482,14 @@ void app_realtime_performance_monitor(void)
         semGive(g_stats_mutex);
 
         // 计算5秒内的数据量
-        unsigned long long rx_delta = current_total_rx >= s_prev_total_rx
-                                          ? current_total_rx - s_prev_total_rx
-                                          : 0;
-        unsigned long long tx_delta = current_total_tx >= s_prev_total_tx
-                                          ? current_total_tx - s_prev_total_tx
-                                          : 0;
+        unsigned long long rx_delta = current_total_rx >= s_prev_total_rx ? current_total_rx - s_prev_total_rx : 0;
+        unsigned long long tx_delta = current_total_tx >= s_prev_total_tx ? current_total_tx - s_prev_total_tx : 0;
 
         // 计算平均速率
         double rx_rate = (double)rx_delta / 5.0;
         double tx_rate = (double)tx_delta / 5.0;
 
-        LOG_INFO("Performance: RX: %.2f B/s, TX: %.2f B/s, Total Active Ports: %d\r\n",
-                 rx_rate, tx_rate, NUM_PORTS);
+        LOG_INFO("Performance: RX: %.2f B/s, TX: %.2f B/s, Total Active Ports: %d\r\n", rx_rate, tx_rate, NUM_PORTS);
 
         s_prev_total_rx = current_total_rx;
         s_prev_total_tx = current_total_tx;

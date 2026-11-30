@@ -8,8 +8,8 @@
 #include <unistd.h>
 #include <string.h>
 
-#define LED_CHECK_INTERVAL_US 20000U
-#define LED_HOLD_MS 2000ULL
+#define LED_CHECK_INTERVAL_US 20000U    // 每轮休眠20ms
+#define LED_HOLD_MS 20ULL             // 最后一次检测到计数增加后，亮灯至少保持 20 毫秒。
 
 enum
 {

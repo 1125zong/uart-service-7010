@@ -13,11 +13,13 @@ static int pack_serial_settings(int channel_index, unsigned char *buffer);
 
 static int set_single_port_mode(unsigned char port_index, unsigned char op_mode, const unsigned char *op_mode_data);
 static int set_all_ports_mode(unsigned char op_mode, const unsigned char *op_mode_data);
-static int validate_and_update_port_mode(ChannelState *channel, unsigned char op_mode, const unsigned char *op_mode_data);
+static int validate_and_update_port_mode(ChannelState *channel, unsigned char op_mode,
+                                         const unsigned char *op_mode_data);
 static void handle_query_op_mode(int session_index, const unsigned char *frame);
 static void handle_read_op_mode(int session_index, const unsigned char *frame);
 static void handle_set_op_mode(int session_index, const unsigned char *frame, int len);
-static void send_op_mode_response(int fd, unsigned char cmd_id, unsigned char sub_id, const unsigned char *data, int data_len);
+static void send_op_mode_response(int fd, unsigned char cmd_id, unsigned char sub_id, const unsigned char *data,
+                                  int data_len);
 
 static void send_response(int fd, const unsigned char *data, int len);
 static void send_framed_ack(int fd, unsigned char cmd_id, unsigned char sub_id, int success);
@@ -819,8 +821,7 @@ static void handle_read_op_mode(int session_index, const unsigned char *frame)
     response[offset++] = op_mode;
 
     semTake(g_config_mutex, WAIT_FOREVER);
-    offset += pack_operating_mode_params(&g_system_config.channels[port_index - 1],
-                                         &response[offset]);
+    offset += pack_operating_mode_params(&g_system_config.channels[port_index - 1], &response[offset]);
     semGive(g_config_mutex);
 
     // 发送响应
@@ -892,8 +893,8 @@ static void handle_set_op_mode(int session_index, const unsigned char *frame, in
 /**
  * @brief 发送操作模式响应的通用函数
  */
-static void send_op_mode_response(int fd, unsigned char cmd_id, unsigned char sub_id,
-                                  const unsigned char *data, int data_len)
+static void send_op_mode_response(int fd, unsigned char cmd_id, unsigned char sub_id, const unsigned char *data,
+                                  int data_len)
 {
     unsigned char response[1024];
     int total_len = data_len + 2; // +2 for end bytes
@@ -921,8 +922,7 @@ static void send_op_mode_response(int fd, unsigned char cmd_id, unsigned char su
  * @param op_mode_data 模式参数数据
  * @return 1表示成功，0表示失败
  */
-static int set_single_port_mode(unsigned char port_index, unsigned char op_mode,
-                                const unsigned char *op_mode_data)
+static int set_single_port_mode(unsigned char port_index, unsigned char op_mode, const unsigned char *op_mode_data)
 {
     int success = 0;
 
@@ -945,8 +945,7 @@ static int set_single_port_mode(unsigned char port_index, unsigned char op_mode,
     /* 处理完成后释放锁。 */
     semGive(g_config_mutex);
 
-    LOG_INFO("Set port %d operation mode to 0x%02X: %s",
-             port_index, op_mode, success ? "Success" : "Failed");
+    LOG_INFO("Set port %d operation mode to 0x%02X: %s", port_index, op_mode, success ? "Success" : "Failed");
 
     return success;
 }
@@ -986,8 +985,7 @@ static int set_all_ports_mode(unsigned char op_mode, const unsigned char *op_mod
 
     semGive(g_config_mutex);
 
-    LOG_INFO("Set all ports operation mode to 0x%02X: %s",
-             op_mode, success ? "Success" : "Failed");
+    LOG_INFO("Set all ports operation mode to 0x%02X: %s", op_mode, success ? "Success" : "Failed");
 
     return success;
 }
@@ -1011,11 +1009,10 @@ static int validate_and_update_port_mode(ChannelState *channel, unsigned char op
     /* 这套协议中，两种模式的最大连接数字段偏移不同 */
     if (op_mode == OP_MODE_REAL_COM || op_mode == OP_MODE_TCP_SERVER)
     {
-        unsigned int requested_limit =
-            op_mode_data[op_mode == OP_MODE_REAL_COM ? 1 : 3];
+        unsigned int requested_limit = op_mode_data[op_mode == OP_MODE_REAL_COM ? 1 : 3];
+        unsigned int mode_limit = (op_mode == OP_MODE_REAL_COM) ? REAL_COM_MAX_CONNECTIONS : TCPSERVER_MAX_CONNECTIONS;
 
-        if (requested_limit < 1 ||
-            requested_limit > MAX_CLIENTS_PER_CHANNEL)
+        if (requested_limit < 1 || requested_limit > mode_limit)
         {
             return 0;
         }
@@ -1397,7 +1394,8 @@ void handle_monitor_request(int session_index, const unsigned char *frame, int l
                 response[offset++] = ch->usart_crtscts; // RTS/CTS
                 response[offset++] = ch->IX_on;         // XON/XOFF
                 response[offset++] = ch->usart_mcr_dtr; // DTR/DSR
-                LOG_DEBUG("    - FIFO: %d, RTS/CTS: %d, XON/XOFF: %d, DTR/DSR: %d", ch->fifo_enable, ch->usart_crtscts, ch->IX_on, ch->usart_mcr_dtr);
+                LOG_DEBUG("    - FIFO: %d, RTS/CTS: %d, XON/XOFF: %d, DTR/DSR: %d", ch->fifo_enable, ch->usart_crtscts,
+                          ch->IX_on, ch->usart_mcr_dtr);
             }
         }
         semGive(g_config_mutex);

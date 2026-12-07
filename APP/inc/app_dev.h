@@ -12,7 +12,7 @@
 
 /* ------------------ Application-Specific Constants ------------------ */
 #define     NUM_PORTS               	16      // 系统支持的串口/通道数量
-#define 	MAX_CLIENTS_PER_CHANNEL 	(DEFAULT_REAL_COM_MAX_CONNECTIONS)
+#define     MAX_CLIENTS_PER_CHANNEL     (CHANNEL_CONNECTION_CAPACITY)
 #define     RING_BUFFER_SIZE        	(512 * 1024) // 512KB 环形缓冲区大小
 #define     MAX_CONFIG_CLIENTS      	(NUM_PORTS * (MAX_CLIENTS_PER_CHANNEL+1) + 1) // 最大配置客户端数量
 
@@ -32,16 +32,16 @@
 */
 
 //设备型号
-#define DEVICE_MODEL_NAME           "Qport1255"
+#define DEVICE_MODEL_NAME           "Qport1251"
 
 //设备ming
-#define DEVICE_NAME                 "Qport1255"
+#define DEVICE_NAME                 "Qport1251"
 
 //设备序列号
 #define DEVICE_SERIAL_NO_YEAR        (0x07E9)  //2025
 #define DEVICE_SERIAL_NO_MONTH       (0x05)
 #define DEVICE_SERIAL_NO_DAY         (0x01)
-#define DEVICE_NUMBER                (0x000001)    
+#define DEVICE_NUMBER                (0x000002)    
 
 /* 固件版本号（FW_VERSION_MAJOR/MINOR/PATCH/BUILD、FW_VERSION_STRING）
  * 定义在 app_version.h 中，作为唯一版本源 */

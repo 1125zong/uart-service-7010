@@ -12,7 +12,7 @@
 #define FW_VERSION_MAJOR             1
 #define FW_VERSION_MINOR             0
 #define FW_VERSION_PATCH             0
-#define FW_VERSION_BUILD             3
+#define FW_VERSION_BUILD             2
 
 /* 版本字符串，由上面四个宏自动拼接，不要手改 */
 #define FW_VER_STR_(x)               #x

@@ -218,9 +218,8 @@ void handle_set_single_serial_port(int client_fd, unsigned char *data, int len)
         ch->flow_ctrl = new_flow_ctrl;
         // ch->fifo_enable = new_fifo;
 
-        LOG_INFO("  Port %d: alias=%s, baud=%d, data=%d, stop=%d, parity=%d, flow=%d, interface=%d\n",
-                 port_index, ch->alias, ch->baudrate, ch->data_bits,
-                 ch->stop_bits, ch->parity, ch->flow_ctrl, ch->interface_type);
+        LOG_INFO("  Port %d: alias=%s, baud=%d, data=%d, stop=%d, parity=%d, flow=%d, interface=%d\n", port_index,
+                 ch->alias, ch->baudrate, ch->data_bits, ch->stop_bits, ch->parity, ch->flow_ctrl, ch->interface_type);
     }
     semGive(g_config_mutex);
 
@@ -240,7 +239,8 @@ void handle_set_multiple_serial_ports(int client_fd, unsigned char *data, int le
 
     LOG_INFO("  Action: Set Multiple Serial Ports, MainID=0x%02X, SubID=0x%02X\n", main_id, sub_id);
 
-    // 数据格式：帧头(2)+功能(1)+子ID(1)+端口数量(1)+端口号(根据端口数量)+端口配置(每个端口配置: 端口索引(1)+波特率(4)+数据位(1)+停止位(1)+校验位(1)+流控(1)+接口类型(1)) + 帧尾(2)
+    // 数据格式：帧头(2)+功能(1)+子ID(1)+端口数量(1)+端口号(根据端口数量)+端口配置(每个端口配置:
+    // 端口索引(1)+波特率(4)+数据位(1)+停止位(1)+校验位(1)+流控(1)+接口类型(1)) + 帧尾(2)
 
     LOG_DEBUG("  Received Set Multiple Serial Ports data: ");
     for (i = 0; i < len; i++)
@@ -323,14 +323,8 @@ void handle_set_multiple_serial_ports(int client_fd, unsigned char *data, int le
         ch->parity = data[param_idx++];
         ch->flow_ctrl = data[param_idx++];
 
-        LOG_INFO("Port %d updated: baud=%d, data=%d, stop=%d, parity=%d, flow=%d, interface=%d\n",
-                 port_index,
-                 ch->baudrate,
-                 ch->data_bits,
-                 ch->stop_bits,
-                 ch->parity,
-                 ch->flow_ctrl,
-                 ch->interface_type);
+        LOG_INFO("Port %d updated: baud=%d, data=%d, stop=%d, parity=%d, flow=%d, interface=%d\n", port_index,
+                 ch->baudrate, ch->data_bits, ch->stop_bits, ch->parity, ch->flow_ctrl, ch->interface_type);
     }
 
     semGive(g_config_mutex);
@@ -436,9 +430,9 @@ void handle_set_single_realcom_mode(int client_fd, unsigned char *data, int len)
     LOG_INFO("  Port Mode: %d\n", data[5]);
 
     uint8_t port_connect_max = data[6];
-    if (port_connect_max < 1 || port_connect_max > MAX_CLIENTS_PER_CHANNEL)
+    if (port_connect_max < 1 || port_connect_max > REAL_COM_MAX_CONNECTIONS)
     {
-        LOG_WARN("Invalid max connections: %u, allowed range: 1..%d\n", port_connect_max, MAX_CLIENTS_PER_CHANNEL);
+        LOG_WARN("Invalid max connections: %u, allowed range: 1..%d\n", port_connect_max, REAL_COM_MAX_CONNECTIONS);
 
         send_report_response(client_fd, main_id, sub_id, FAILED);
         return;
@@ -506,7 +500,7 @@ void handle_set_multiple_realcom_mode(int client_fd, unsigned char *data, int le
     const uint8_t port_connect_max = data[6 + port_count];
     const uint8_t tcp_alive_time = data[7 + port_count];
 
-    if (data[5 + port_count] != expected_mode || port_connect_max < 1 || port_connect_max > MAX_CLIENTS_PER_CHANNEL)
+    if (data[5 + port_count] != expected_mode || port_connect_max < 1 || port_connect_max > REAL_COM_MAX_CONNECTIONS)
     {
         send_report_response(client_fd, main_id, sub_id, FAILED);
         return;
@@ -568,7 +562,8 @@ void handle_set_single_tcp_server_mode(int client_fd, unsigned char *data, int l
         return;
     }
 
-    if (data[0] != 0xA5 || data[1] != 0xA5 || data[2] != main_id || data[3] != sub_id || data[len - 2] != 0x5A || data[len - 1] != 0x5A)
+    if (data[0] != 0xA5 || data[1] != 0xA5 || data[2] != main_id || data[3] != sub_id || data[len - 2] != 0x5A ||
+        data[len - 1] != 0x5A)
     {
         LOG_WARN("TCP Server setting rejected: invalid frame format\n");
 
@@ -589,12 +584,11 @@ void handle_set_single_tcp_server_mode(int client_fd, unsigned char *data, int l
     const unsigned int max_connections = data[6];
     const unsigned int alive_minutes = data[7];
 
-    if (port_index < 1 || port_index > NUM_PORTS || requested_mode != OP_MODE_TCP_SERVER ||
-        max_connections < 1 || max_connections > MAX_CLIENTS_PER_CHANNEL || alive_minutes > TCP_ALIVE_CHECK_MAX_MIN)
+    if (port_index < 1 || port_index > NUM_PORTS || requested_mode != OP_MODE_TCP_SERVER || max_connections < 1 ||
+        max_connections > TCPSERVER_MAX_CONNECTIONS || alive_minutes > TCP_ALIVE_CHECK_MAX_MIN)
     {
-        LOG_WARN(
-            "TCP Server setting rejected: port=%u, mode=0x%02X, max_connections=%u, keepalive_min=%u\n",
-            port_index, requested_mode, max_connections, alive_minutes);
+        LOG_WARN("TCP Server setting rejected: port=%u, mode=0x%02X, max_connections=%u, keepalive_min=%u\n",
+                 port_index, requested_mode, max_connections, alive_minutes);
 
         send_report_response(client_fd, main_id, sub_id, FAILED);
         return;
@@ -628,10 +622,9 @@ void handle_set_single_tcp_server_mode(int client_fd, unsigned char *data, int l
 
     semGive(g_config_mutex);
 
-    LOG_INFO(
-        "Port %u: TCP Server configured in memory, listen_port=%u, "
-        "max_connections=%u, keepalive_min=%u, pending save/reboot\n",
-        port_index, tcp_port, max_connections, alive_minutes);
+    LOG_INFO("Port %u: TCP Server configured in memory, listen_port=%u, "
+             "max_connections=%u, keepalive_min=%u, pending save/reboot\n",
+             port_index, tcp_port, max_connections, alive_minutes);
 
     send_report_response(client_fd, main_id, sub_id, SUCCESSED);
 }
@@ -671,8 +664,8 @@ void handle_set_multiple_tcp_server_mode(int client_fd, unsigned char *data, int
     const uint8_t port_connect_max = data[6 + port_count];
     const uint8_t tcp_alive_time = data[7 + port_count];
 
-    if (data[5 + port_count] != expected_mode || port_connect_max < 1 ||
-        port_connect_max > MAX_CLIENTS_PER_CHANNEL || tcp_alive_time > TCP_ALIVE_CHECK_MAX_MIN)
+    if (data[5 + port_count] != expected_mode || port_connect_max < 1 || port_connect_max > TCPSERVER_MAX_CONNECTIONS ||
+        tcp_alive_time > TCP_ALIVE_CHECK_MAX_MIN)
     {
         send_report_response(client_fd, main_id, sub_id, FAILED);
         return;
@@ -704,11 +697,9 @@ void handle_set_multiple_tcp_server_mode(int client_fd, unsigned char *data, int
     for (int i = 0; i < port_count; ++i)
     {
         const int channel_index = data[5 + i] - 1;
-        const unsigned int tcp_port =
-            g_system_config.channels[channel_index].local_tcp_port;
+        const unsigned int tcp_port = g_system_config.channels[channel_index].local_tcp_port;
 
-        if (!dev_tcp_server_port_available_locked(
-                channel_index, tcp_port))
+        if (!dev_tcp_server_port_available_locked(channel_index, tcp_port))
         {
             semGive(g_config_mutex);
 
@@ -730,8 +721,9 @@ void handle_set_multiple_tcp_server_mode(int client_fd, unsigned char *data, int
 
     /* 发送ACK */
     send_report_response(client_fd, main_id, sub_id, SUCCESSED);
-    LOG_INFO("Batch TCP Server configured in memory: count=%u, max_connections=%u, keepalive_min=%u, pending save/reboot\n",
-             (unsigned int)port_count, (unsigned int)port_connect_max, (unsigned int)tcp_alive_time);
+    LOG_INFO(
+        "Batch TCP Server configured in memory: count=%u, max_connections=%u, keepalive_min=%u, pending save/reboot\n",
+        (unsigned int)port_count, (unsigned int)port_connect_max, (unsigned int)tcp_alive_time);
 }
 
 #if 0

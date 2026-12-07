@@ -336,7 +336,7 @@ void *update_server_main(void *arg)
         else if (select_ret == 0)
         {
             /* 超时，继续等待 */
-            LOG_INFO("tFwUpdateSrv: [*] Waiting for client connection...\n", 0,0,0,0,0,0);
+            // LOG_INFO("tFwUpdateSrv: [*] Waiting for client connection...\n", 0,0,0,0,0,0);
             continue;
         }
 

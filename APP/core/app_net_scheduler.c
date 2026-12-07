@@ -145,14 +145,17 @@ void check_for_new_connections(void)
 
                 int connection_limit = channel->max_connections;
                 int client_count = channel->data_net_info.num_clients;
+                int mode_limit = (msg.type == CONN_TYPE_REALCOM_DATA) ? REAL_COM_MAX_CONNECTIONS : TCPSERVER_MAX_CONNECTIONS;
 
-                /* 同时检查配置是否合法、是否达到上限、数组是否已满 */
-                if (connection_limit < 1 || connection_limit > MAX_CLIENTS_PER_CHANNEL || client_count < 0 ||
+                /* 同时检查模式上限、配置值及数组容量 */
+                if (connection_limit < 1 || connection_limit > mode_limit ||
+                    connection_limit > MAX_CLIENTS_PER_CHANNEL || client_count < 0 ||
                     client_count >= connection_limit || client_count >= MAX_CLIENTS_PER_CHANNEL)
                 {
                     semGive(g_config_mutex);
 
-                    LOG_WARN("Ch %d DATA connection rejected: count=%d, limit=%d\n", i, client_count, connection_limit);
+                    LOG_WARN("Ch %d DATA connection rejected: count=%d, limit=%d, mode_limit=%d\n", i, client_count,
+                             connection_limit, mode_limit);
 
                     close(msg.client_fd);
                     continue;
@@ -340,20 +343,20 @@ void run_net_recv(void)
                     //  打印接收到的网络数据
                     // LOG_DEBUG("netRecvData: %s\n", temp_buffer_net_rx);
 
-                    // ring_buffer_queue_arr(&channel->buffer_net, (char *)temp_buffer_net_rx, n);
+                    ring_buffer_queue_arr(&channel->buffer_net, (char *)temp_buffer_net_rx, n);
 
                     // ---------------------- 1130-Test-alive
-                    ring_buffer_size_t used = ring_buffer_num_items(&channel->buffer_net);
-                    ring_buffer_size_t available = channel->buffer_net.buffer_mask - used;
+                    // ring_buffer_size_t used = ring_buffer_num_items(&channel->buffer_net);
+                    // ring_buffer_size_t available = channel->buffer_net.buffer_mask - used;
 
-                    if ((ring_buffer_size_t)n > available)
-                    {
-                        printf("[QUEUE OVERFLOW] Port=%d NetRx->UARTTx used=%u free=%u input=%u lost=%u\n", i + 1,
-                               (unsigned int)used, (unsigned int)available, (unsigned int)n,
-                               (unsigned int)((ring_buffer_size_t)n - available));
-                    }
+                    // if ((ring_buffer_size_t)n > available)
+                    // {
+                    //     printf("[QUEUE OVERFLOW] Port=%d NetRx->UARTTx used=%u free=%u input=%u lost=%u\n", i + 1,
+                    //            (unsigned int)used, (unsigned int)available, (unsigned int)n,
+                    //            (unsigned int)((ring_buffer_size_t)n - available));
+                    // }
 
-                    ring_buffer_queue_arr(&channel->buffer_net, (char *)temp_buffer_net_rx, n);
+                    // ring_buffer_queue_arr(&channel->buffer_net, (char *)temp_buffer_net_rx, n);
 
                     // -----------------------
                 }

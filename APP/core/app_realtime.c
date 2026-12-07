@@ -256,6 +256,11 @@ static void handle_serial_tx_rx(void)
             if (is_rs485 && channel->rs485_tx_active && !tx_ok && ring_buffer_is_empty(&channel->buffer_net) &&
                 axi16550_Tx_IDLE(i))
             {
+                if (channel->interface_type == INTERFACE_TYPE_RS485_2WIRE)
+                {
+                    uint32_t discarded_bytes;
+                    axi16550RecvBounded(i, temp_buffer, sizeof(temp_buffer), &discarded_bytes, NULL, NULL, NULL, NULL);
+                }
                 /* 两线、四线恢复 RX 都写 0x00 */
                 if (axi16550TypeSet(UART_MODE_RS485_RX, i))
                 {
@@ -295,7 +300,9 @@ static void handle_serial_tx_rx(void)
             channel->overrun_error_count += overrun_errors;
             channel->break_count += break_events;
 
-            if (recv_result == 0 && bytes_count > 0)
+            int discard_rx = channel->interface_type == INTERFACE_TYPE_RS485_2WIRE && channel->rs485_tx_active;
+
+            if (!discard_rx && recv_result == 0 && bytes_count > 0)
             {
                 /*      临时添加      */
                 // printf("[UART%d RX] len=%u\n", i + 1, (unsigned int)bytes_count);
@@ -309,22 +316,7 @@ static void handle_serial_tx_rx(void)
                 semGive(g_stats_mutex);
                 if (channel->data_net_info.num_clients > 0)
                 {
-                    // ring_buffer_queue_arr(&channel->buffer_uart, (const char *)temp_buffer, bytes_count);
-
-                    // ---------------------- 1130-Test-alive
-                    ring_buffer_size_t used = ring_buffer_num_items(&channel->buffer_uart);
-                    ring_buffer_size_t free_space = channel->buffer_uart.buffer_mask - used;
-
-                    if (bytes_count > free_space)
-                    {
-                        printf("[QUEUE OVERFLOW] Port=%d UARTRx->NetTx used=%u free=%u input=%u lost=%u\n", i + 1,
-                               (unsigned int)used, (unsigned int)free_space, (unsigned int)bytes_count,
-                               (unsigned int)(bytes_count - free_space));
-                    }
-
                     ring_buffer_queue_arr(&channel->buffer_uart, (const char *)temp_buffer, bytes_count);
-
-                    // -----------------------
                 }
             }
         }

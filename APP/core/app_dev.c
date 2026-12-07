@@ -141,8 +141,8 @@ static int s_network_mirror_needs_sync;
 
 static int network_settings_equal(const NetPortConfig *left, const NetPortConfig *right)
 {
-    return left->mode == right->mode && left->ip == right->ip &&
-           left->mask == right->mask && left->gateway == right->gateway;
+    return left->mode == right->mode && left->ip == right->ip && left->mask == right->mask &&
+           left->gateway == right->gateway;
 }
 
 int dev_get_network_settings(int index, NetPortConfig *config)
@@ -199,8 +199,7 @@ int dev_network_settings_are_saved(int index, const NetPortConfig *config)
     {
         return 0;
     }
-    return network_settings_equal(&s_saved_network[index], config) &&
-           s_saved_legacy_ip[index] == config->ip;
+    return network_settings_equal(&s_saved_network[index], config) && s_saved_legacy_ip[index] == config->ip;
 }
 
 extern int save_config(void);
@@ -586,8 +585,8 @@ int dev_save_network_settings_locked(unsigned char target, const NetPortConfig c
             return ERROR;
         }
         dev_get_network_settings(i, &old_configs[i]);
-        if (!network_settings_equal(&old_configs[i], &configs[i]) ||
-            old_legacy_ip[i] != configs[i].ip || !dev_network_settings_are_saved(i, &configs[i]))
+        if (!network_settings_equal(&old_configs[i], &configs[i]) || old_legacy_ip[i] != configs[i].ip ||
+            !dev_network_settings_are_saved(i, &configs[i]))
         {
             changed = 1;
         }
@@ -724,8 +723,17 @@ static void dev_config_init_channel_defaults(ChannelState *ch, int channel_index
     ch->inactivity_time_ms = DEFAULT_TCPSERVER_INACTIVITY_TIME_MS;       // 通用
     ch->ignore_jammed_ip = DEFAULT_REAL_COM_IGNORE_JAMMED_IP;            // 通用
 
+    // 根据操作模式设置默认最大连接数
+    if (ch->op_mode == OP_MODE_TCP_SERVER)
+    {
+        ch->max_connections = DEFAULT_TCPSERVER_MAX_CONNECTIONS;
+    }
+    else
+    {
+        ch->max_connections = DEFAULT_REAL_COM_MAX_CONNECTIONS;
+    }
+
     // Real COM 模式参数
-    ch->max_connections = DEFAULT_REAL_COM_MAX_CONNECTIONS;
     ch->allow_driver_control = DEFAULT_REAL_COM_ALLOW_DRIVER_CONTROL;
 
     // TCP Server 模式参数
@@ -845,30 +853,32 @@ void dev_config_load_defaults(void)
 
 int dev_tcp_server_port_available_locked(int channel_index, unsigned int port)
 {
-	if (channel_index < 0 || channel_index >= NUM_PORTS)
-	{
-		LOG_ERROR("TCP Server port check failed: channel_index=%d, allowed=0..%d\n", channel_index, NUM_PORTS - 1);
-		return 0;
-	}
+    if (channel_index < 0 || channel_index >= NUM_PORTS)
+    {
+        LOG_ERROR("TCP Server port check failed: channel_index=%d, allowed=0..%d\n", channel_index, NUM_PORTS - 1);
+        return 0;
+    }
 
-	if (port < TCP_SERVER_PORT_MIN || port > TCP_SERVER_PORT_MAX)
-	{
-		LOG_WARN("Port %d: invalid TCP listen port=%u, allowed=%u..%u\n", channel_index + 1, port, (unsigned int)TCP_SERVER_PORT_MIN, (unsigned int)TCP_SERVER_PORT_MAX);
-		return 0;
-	}
+    if (port < TCP_SERVER_PORT_MIN || port > TCP_SERVER_PORT_MAX)
+    {
+        LOG_WARN("Port %d: invalid TCP listen port=%u, allowed=%u..%u\n", channel_index + 1, port,
+                 (unsigned int)TCP_SERVER_PORT_MIN, (unsigned int)TCP_SERVER_PORT_MAX);
+        return 0;
+    }
 
-	for (int i = 0; i < NUM_PORTS; ++i)
-	{
-		const ChannelState *channel = &g_system_config.channels[i];
+    for (int i = 0; i < NUM_PORTS; ++i)
+    {
+        const ChannelState *channel = &g_system_config.channels[i];
 
-		if (i != channel_index && port == channel->local_tcp_port)
-		{
-			LOG_WARN("Port %d: TCP listen port=%u conflicts with Port %d, configured_mode=0x%02X\n", channel_index + 1, port, i + 1, (unsigned int)channel->op_mode);
-			return 0;
-		}
-	}
+        if (i != channel_index && port == channel->local_tcp_port)
+        {
+            LOG_WARN("Port %d: TCP listen port=%u conflicts with Port %d, configured_mode=0x%02X\n", channel_index + 1,
+                     port, i + 1, (unsigned int)channel->op_mode);
+            return 0;
+        }
+    }
 
-	return 1;
+    return 1;
 }
 
 /*
@@ -882,8 +892,8 @@ static int dev_config_sync_firmware_version(void)
     if (ver[0] != FW_VERSION_MAJOR || ver[1] != FW_VERSION_MINOR || ver[2] != FW_VERSION_PATCH ||
         ver[3] != FW_VERSION_BUILD)
     {
-        LOG_INFO("Firmware version changed: config V%u.%u.%u.%u -> %s, updating flash config",
-                 (unsigned)ver[0], (unsigned)ver[1], (unsigned)ver[2], (unsigned)ver[3], FW_VERSION_STRING);
+        LOG_INFO("Firmware version changed: config V%u.%u.%u.%u -> %s, updating flash config", (unsigned)ver[0],
+                 (unsigned)ver[1], (unsigned)ver[2], (unsigned)ver[3], FW_VERSION_STRING);
 
         ver[0] = FW_VERSION_MAJOR;
         ver[1] = FW_VERSION_MINOR;
@@ -898,8 +908,8 @@ static int dev_config_sync_firmware_version(void)
         changed = 1;
     }
 
-    LOG_INFO("Firmware version: config V%u.%u.%u.%u, binary %s%s", (unsigned)ver[0], (unsigned)ver[1],
-             (unsigned)ver[2], (unsigned)ver[3], FW_VERSION_STRING, changed ? " (config updated)" : "");
+    LOG_INFO("Firmware version: config V%u.%u.%u.%u, binary %s%s", (unsigned)ver[0], (unsigned)ver[1], (unsigned)ver[2],
+             (unsigned)ver[3], FW_VERSION_STRING, changed ? " (config updated)" : "");
     return OK;
 }
 
@@ -1026,7 +1036,7 @@ static int shutdown_client_list_locked(const int *client_fds, int client_count)
     {
         int fd = client_fds[i];
 
-        if (fd >= 0 && shutdown(fd, SHUT_RDWR) < 0 && errno != ENOTCONN)	// 只要socket关闭成功，就返回0
+        if (fd >= 0 && shutdown(fd, SHUT_RDWR) < 0 && errno != ENOTCONN) // 只要socket关闭成功，就返回0
         {
             ++failures;
         }
@@ -1051,8 +1061,10 @@ static int shutdown_serial_connections_for_reboot(void)
             {
                 ChannelState *channel = &g_system_config.channels[i];
 
-                failures += shutdown_client_list_locked(channel->data_net_info.client_fds, channel->data_net_info.num_clients);
-                failures += shutdown_client_list_locked(channel->cmd_net_info.client_fds, channel->cmd_net_info.num_clients);
+                failures +=
+                    shutdown_client_list_locked(channel->data_net_info.client_fds, channel->data_net_info.num_clients);
+                failures +=
+                    shutdown_client_list_locked(channel->cmd_net_info.client_fds, channel->cmd_net_info.num_clients);
             }
 
             semGive(g_config_mutex);
@@ -1762,39 +1774,13 @@ int dev_apply_all_network_settings(void)
 
 int set_device_ip_address1(uint32_t net_ip)
 {
-    char ip_str[16] = {0};
-    char cmd[128] = {0};
-    char eth_name[] = "eth0";
-    struct in_addr ip_addr;
-    ip_addr.s_addr = net_ip;
-    int ret = 0;
+    const char *interface_name = net_cfg_interface_name(0);
 
-    const char *pRet;
-
-    pRet = inet_ntop(AF_INET, &ip_addr, ip_str, sizeof(ip_str));
-    if (pRet == NULL)
+    if (net_cfg_set_ipv4(interface_name, net_ip, NULL) != OK)
     {
-        fprintf(stderr, "错误:IP 格式非法(%s)!\n", ip_str);
-        return -2;
-    }
-    printf("  raw ip str: %s\n", ip_str);
-    printf("  netbytes(HEX): 0x%08X\n", g_system_config.device.ip_address1);
-
-    snprintf(cmd, sizeof(cmd), "ifconfig %s %s", eth_name, ip_str);
-    printf("exec cmd: %s\n", cmd);
-    // 执行命令（注意：设置网卡IP需要root权限）
-    ret = system(cmd);
-    if (ret != 0)
-    {
-        LOG_ERROR("IP command failed, status=%d\n", ret);
-        return -1;
-    }
-    else
-    {
-        printf("IP address set done!\n");
-        // 验证：执行ifconfig eth0查看结果
-        system("ifconfig eth0");
+        LOG_ERROR("LAN1 IP apply failed: %s\n", strerror(errno));
+        return ERROR;
     }
 
-    return 0;
+    return OK;
 }

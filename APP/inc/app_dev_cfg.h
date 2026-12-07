@@ -47,14 +47,20 @@ typedef enum
 
 /** @brief Real COM/Tcp Server 模式最大存活时间为 99，当为 0 表示关闭*/
 #define TCP_ALIVE_CHECK_MAX_MIN             99
+/* 各模式允许配置的最大连接数 */
+#define REAL_COM_MAX_CONNECTIONS 4
+#define TCPSERVER_MAX_CONNECTIONS 8
 
+/* 每通道连接数组容量，取两个模式的较大上限 */
+#define CHANNEL_CONNECTION_CAPACITY \
+    ((REAL_COM_MAX_CONNECTIONS > TCPSERVER_MAX_CONNECTIONS) ? REAL_COM_MAX_CONNECTIONS : TCPSERVER_MAX_CONNECTIONS)
 
 /** @brief 默认的操作模式 (Real COM)。 */
 #define DEFAULT_COM_OP_MODE              OP_MODE_REAL_COM
 /** @brief TCP 连接保活探测时间 (单位：分钟)。 */
 #define DEFAULT_REAL_COM_TCP_ALIVE_CHECK_MIN  7
-/** @brief 允许的最大TCP连接数。 */
-#define DEFAULT_REAL_COM_MAX_CONNECTIONS      8
+/** @brief Real COM 默认最大连接数。 */
+#define DEFAULT_REAL_COM_MAX_CONNECTIONS      1
 /** @brief 是否忽略造成网络拥塞的IP (0: No)。 */
 #define DEFAULT_REAL_COM_IGNORE_JAMMED_IP     0
 /** @brief 是否允许驱动程序通过特殊指令控制设备 (0: No)。 */
@@ -83,8 +89,8 @@ typedef enum
 /** @brief 连接不活动超时时间 (毫秒, 0表示禁用)。 */
 #define DEFAULT_TCPSERVER_INACTIVITY_TIME_MS   0
 
-/** @brief 允许的最大TCP连接数。 */
-#define DEFAULT_TCPSERVER_MAX_CONNECTIONS      4
+/** @brief TCP Server 默认最大连接数。 */
+#define DEFAULT_TCPSERVER_MAX_CONNECTIONS      1
 
 /** @brief 是否忽略造成网络拥塞的IP (0: No)。 */
 #define DEFAULT_TCPSERVER_IGNORE_JAMMED_IP     0
